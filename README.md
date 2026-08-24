@@ -1,8 +1,40 @@
-# InboxGuard
+# InboxGuard — Hexagonal Architecture + DevSecOps in a Real Gmail Client
 
-A single-user Gmail inbox cleanup tool built as a **portfolio project** to demonstrate production-grade engineering practices: hexagonal architecture, a full DevSecOps CI/CD pipeline, semantic AI tooling, and thorough documentation discipline.
+> **A production-minded Spring Boot + React Gmail cleanup application built to make architecture, security, and delivery practices visible in working code.**
 
-> The domain is intentionally simple. The engineering process is the point.
+InboxGuard is a single-user Gmail inbox cleanup tool built with **Java 21, Spring Boot, React, TypeScript, PostgreSQL, Google OAuth2, and Hexagonal Architecture (Ports & Adapters)**. The domain is intentionally straightforward; the engineering system around it is the point.
+
+**Useful for:** engineers looking for a concrete Spring Boot hexagonal-architecture example, Gmail OAuth2 integration, encrypted token handling, ArchUnit boundary enforcement, or a layered DevSecOps CI/CD reference.
+
+### Engineering signals at a glance
+
+| Area | What InboxGuard demonstrates |
+| --- | --- |
+| **Architecture** | Hexagonal / Ports & Adapters with ArchUnit-enforced dependency rules |
+| **Backend** | Java 21, Spring Boot 3.3, Spring Security, Spring Retry, Flyway |
+| **Frontend** | React 18, TypeScript, Vite, Tailwind, shadcn/ui |
+| **Data** | H2 for dev/test and PostgreSQL 16 for production |
+| **Authentication** | Google OAuth2 installed-app flow with AES-256-GCM encrypted refresh tokens |
+| **Security** | Gitleaks, Trivy, CodeQL, Semgrep, OWASP ZAP, security headers |
+| **Delivery** | GitHub Actions, Husky, Danger JS, Reviewdog, Conventional Commits |
+| **Documentation** | ADRs plus Mermaid, D2, and Structurizr C4 architecture views |
+
+> **Portfolio intent:** InboxGuard is not presented as a commercial Gmail product. It is a deliberately bounded application used to demonstrate production-grade software-engineering practices end to end.
+
+---
+
+## Why this project exists
+
+Many architecture examples stop at diagrams. InboxGuard makes the architectural rules executable:
+
+- the domain remains free of Spring/JPA dependencies,
+- Google API types stay inside the Gmail infrastructure adapter,
+- use cases depend on ports rather than external services,
+- ArchUnit checks the dependency rule in CI,
+- secrets and vulnerabilities are scanned at multiple stages,
+- important technical choices are captured as Architecture Decision Records.
+
+The result is a repository where **Spring Boot architecture, OAuth2, DevSecOps, documentation, and frontend integration** can be inspected together rather than as isolated tutorials.
 
 ---
 
