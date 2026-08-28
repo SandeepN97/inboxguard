@@ -1,0 +1,110 @@
+export const frontmatter = {
+  title: 'Making Local Gmail Sign-In Reproducible',
+  date: '2026-08-24',
+  tags: ['oauth2', 'gmail', 'security', 'development'],
+  excerpt:
+    'InboxGuard now documents the exact Google OAuth client type, callback, and environment needed to test real Gmail sign-in locally.',
+}
+
+OAuth setup is part of the product, not tribal knowledge. A sign-in button can be
+perfectly wired in React and Spring Security yet still fail at Google when the Cloud
+Console client type or callback does not match the running application.
+
+## The mismatch we removed
+
+The existing README described a Desktop application client and a downloaded
+`credentials.json` file. The implementation does neither: Spring Security runs a
+server-side authorization-code flow and reads `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` from the environment.
+
+InboxGuard now documents the configuration the code actually uses:
+
+- Google OAuth client type: **Web application**
+- Local callback: `http://localhost:8080/login/oauth2/code/google`
+- Requested mailbox scope: `https://www.googleapis.com/auth/gmail.modify`
+- Refresh-token storage: AES-256-GCM encrypted in the application database
+
+An existing client labeled **Client ID for Desktop** cannot be placed into this
+configuration. Desktop clients use an installed-application flow and do not provide
+the Web application redirect registration that Spring's backend requires. Create a
+new Web application client. If Google masks a previously created secret and it was
+not stored securely, create a replacement secret; do not copy the Desktop client ID
+into source code as a workaround.
+
+## Mock development versus real Gmail
+
+The `dev` Spring profile still boots safely without cloud credentials. It uses H2 and
+returns a mock user so ordinary UI work remains fast and offline.
+
+Real sign-in is an explicit local mode:
+
+```bash
+export GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+export GOOGLE_CLIENT_SECRET=your-google-client-secret
+export GMAIL_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+export APP_DEV_AUTH=false
+
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+## Making the setup readable
+
+The first desktop rendering exposed a contrast bug in fenced code blocks. Tailwind
+Typography supplied light code text while the page replaced its dark preformatted
+background with a pale muted surface. Inline-code styling also leaked into the block,
+leaving a faint rectangle behind each command.
+
+Blog articles now treat the two forms separately: inline code uses the page palette,
+while fenced code uses a stable slate background with high-contrast text in both light
+and dark themes. Long commands scroll horizontally instead of shrinking or clipping.
+
+## A guided gate before Google
+
+An `invalid_client` page at Google is too late to explain local configuration. The
+frontend now asks `GET /api/auth/status` before enabling its Google buttons. The API
+returns only two booleans; it never sends the client ID or secret to the browser.
+
+When credentials are missing, InboxGuard leads with a visual Mermaid setup flow and
+four matching action cards: enable Gmail API, configure the consent test user, create
+the Web OAuth client, and restart the backend with server-only environment variables.
+The callback and commands are rendered in high-contrast copyable panels. A recheck
+button makes the transition from setup to sign-in explicit.
+
+The guide is intentionally progressive disclosure, not the landing page itself. The
+product hero remains the first view. When setup is required, the Google actions say
+“Set up Google” and open an accessible, scrollable dialog containing the complete
+instructions. Closing the dialog returns focus to the button; successful configuration
+closes it automatically and restores the real sign-in action.
+Keyboard focus starts on the guide title so the instructions are announced from step one.
+
+The five-step visual stays horizontal on wider screens and stacks vertically on phones,
+so labels and instructions remain readable without forcing the dialog beyond the viewport.
+
+The first visual pass also caught blank labels inside the Mermaid flow. Mermaid's HTML
+labels are rendered as SVG `foreignObject` content, and a second SVG sanitizer emptied
+those containers even when their tags were allowed. InboxGuard now renders only
+repository-authored charts with Mermaid's explicit `securityLevel: 'strict'` boundary
+and does not destructively sanitize the already-safe SVG a second time. The matching
+HTML cards preserve the same instructions for assistive technology and as a non-diagram
+fallback.
+
+The green final node is labeled “Sign-in enabled,” and its caption makes clear that it
+is the destination of the flow—not a live configured-status indicator.
+
+The backend enforces the same boundary. A direct request to `/api/auth/google` returns
+`503 Service Unavailable` while placeholder credentials are active instead of sending
+the user to Google's `invalid_client` error. Controller tests cover both the guarded
+and configured paths.
+
+The frontend continues to run on port 5173 and proxies the authentication endpoints
+to Spring on port 8080. Google returns directly to Spring, which encrypts the refresh
+token and redirects the browser back to InboxGuard.
+
+The same contract now applies to the production profile: it consumes the Google Web
+OAuth client ID and secret already declared by the shared Spring configuration. The
+obsolete downloaded `credentials.json` path was removed so local setup, production
+configuration, and the documented server-side authorization-code flow agree.
+
+No secret belongs in a Vite variable, a committed file, or a blog example. This setup
+keeps credentials server-side while making the complete login path repeatable.

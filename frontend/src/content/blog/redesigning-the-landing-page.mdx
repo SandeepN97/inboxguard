@@ -1,0 +1,48 @@
+export const frontmatter = {
+  title: 'Redesigning the InboxGuard Landing Page Around Trust',
+  date: '2026-08-24',
+  tags: ['frontend', 'design', 'react', 'accessibility', 'security'],
+  excerpt:
+    'A landing page for an inbox tool has to explain safety before features: OAuth2, dry runs, encrypted tokens, and archive-only cleanup.',
+}
+
+InboxGuard asks for permission to modify a Gmail inbox. That makes the landing page a trust boundary, not decoration. The redesign starts by answering the questions a cautious user asks before clicking “Continue with Google.”
+
+## The information hierarchy
+
+The page now follows a deliberate order:
+
+1. **Plain-language outcome** — stop drowning in email noise.
+2. **Scope** — InboxGuard archives messages from user-selected senders.
+3. **Safety guarantees** — no email content stored, encrypted tokens, and dry run first.
+4. **Product proof** — an animated inbox demonstrates what a cleanup does.
+5. **Process** — connect Gmail, add sender rules, run cleanup.
+6. **Controls** — dry-run mode, granular rules, audit history, and secure token storage.
+
+The Google sign-in control uses recognizable Google branding while remaining a normal accessible button. Loading state disables repeat submissions and replaces the icon with a spinner.
+
+## Archive, do not delete
+
+The earlier copy occasionally said “delete,” while the Gmail adapter actually removes the `INBOX` label. That is archiving, and the distinction matters. The revised page consistently says “archive” so the promise matches the implementation.
+
+This is more than copy editing. Security and trust claims are part of the product contract; they should be testable against the backend behavior.
+
+## Responsive and navigable
+
+The hero becomes a single column below the large breakpoint, keeping the explanation ahead of the animated demo. Compact layouts retain the sign-in action while hiding secondary navigation. Section anchors use scroll offsets so sticky headers do not cover their headings.
+
+The authenticated sidebar now links to Dashboard, Rules, History, and Blog. Hash-aware active states distinguish `/#rules` from `/#history` instead of highlighting every dashboard link at once.
+
+## Motion with a purpose
+
+Motion introduces the page in reading order and reveals sections as they enter the viewport. The animation does not carry information by itself; headings, labels, and controls remain complete without it. The inbox demonstration makes the archive behavior concrete rather than adding a generic hero illustration.
+
+## Verification
+
+The change is checked at three levels:
+
+- ESLint and TypeScript catch dead imports and component contract errors.
+- Prettier keeps the large JSX surface reviewable.
+- Production builds and compact/desktop rendering checks catch overflow, sticky-header, and animation problems.
+
+The design goal is simple: the user should understand what InboxGuard can access, what it changes, and how to preview the result before authentication begins.

@@ -19,7 +19,6 @@ spring:
     baseline-on-migrate: false # Require clean migration history in prod
 
 gmail:
-  credentials-path: ${GMAIL_CREDENTIALS_PATH}
   token-encryption-key: ${GMAIL_TOKEN_ENCRYPTION_KEY}
 
 logging:

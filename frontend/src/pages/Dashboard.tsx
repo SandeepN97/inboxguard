@@ -64,11 +64,21 @@ export function Dashboard({ user }: { user: AuthUser }) {
           <RunControls />
         </motion.div>
 
-        <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.16 }}>
+        <motion.div
+          {...fadeUp}
+          transition={{ ...fadeUp.transition, delay: 0.16 }}
+          id="rules"
+          className="scroll-mt-6"
+        >
           <SenderRulesTable />
         </motion.div>
 
-        <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.22 }}>
+        <motion.div
+          {...fadeUp}
+          transition={{ ...fadeUp.transition, delay: 0.22 }}
+          id="history"
+          className="scroll-mt-6"
+        >
           <RunHistory />
         </motion.div>
       </div>

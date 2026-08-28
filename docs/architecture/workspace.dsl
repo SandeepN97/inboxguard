@@ -18,7 +18,7 @@ workspace "InboxGuard" "Gmail inbox cleanup administration tool" {
 
             frontend = container "React Frontend" {
                 description "Single-page admin dashboard"
-                technology "React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Motion · GSAP"
+                technology "React 19 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Motion · GSAP"
 
                 apiClient  = component "API Client"      "Axios instance + TanStack Query hooks; typed against src/types/api.ts"
                 uiStore    = component "UI Store"        "Zustand store for client-only state (run mode, sidebar)"
