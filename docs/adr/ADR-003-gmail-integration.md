@@ -15,11 +15,11 @@ InboxGuard must act on behalf of a single authorized Google account to:
 
 This requires OAuth2 authorization with Gmail API scopes. The questions to resolve:
 
-- **Authorization flow:** Installed-app flow (credentials.json → browser consent) vs.
-  Service Account (no user consent, requires Workspace domain admin)?
+- **Authorization flow:** Server-side web authorization-code flow vs. Service Account
+  (no user consent, requires Workspace domain admin)?
 - **Token storage:** File-based (Google's `FileDataStoreFactory`) vs. database?
-- **Credentials file:** How is `credentials.json` handled at runtime without being
-  committed to version control?
+- **Client credentials:** How are the OAuth client ID and secret supplied without
+  being committed to version control?
 - **Rate limits & retries:** Gmail API has quota limits (250 quota units/user/second).
   How are transient failures and 429s handled?
 
@@ -27,29 +27,31 @@ This requires OAuth2 authorization with Gmail API scopes. The questions to resol
 
 ## Decision
 
-### OAuth2 flow: Installed-application flow (Authorization Code + PKCE)
+### OAuth2 flow: server-side web authorization-code flow
 
-Use Google's installed-app OAuth2 flow:
+Use Spring Security's OAuth2 client support with a Google **Web application** client:
 
-1. On first run, the application opens a browser URL pointing to Google's consent screen.
-2. After user consent, Google returns an authorization code.
-3. The application exchanges the code for an access token + refresh token.
-4. Subsequent runs use the refresh token to obtain new access tokens silently.
+1. The SPA sends the browser to `GET /api/auth/google`.
+2. Spring Security redirects the browser to Google's consent screen.
+3. After user consent, Google returns an authorization code.
+4. Google calls `http://localhost:8080/login/oauth2/code/google` in local development.
+5. Spring exchanges the code for an access token and refresh token.
+6. Subsequent Gmail API calls use the encrypted refresh token to obtain access tokens.
 
 **Why not a Service Account?**  
 Service Accounts require Google Workspace domain-wide delegation to access a user's
-inbox. This is not available on personal Gmail accounts. The installed-app flow is the
-correct mechanism for a single authorized user acting on their own mailbox.
+inbox. This is not available on personal Gmail accounts. The web authorization-code
+flow lets each user explicitly authorize InboxGuard for their own mailbox.
 
-### Credentials file handling
+### OAuth client credential handling
 
-- `credentials.json` (downloaded from Google Cloud Console) is placed in the project
-  root at runtime.
-- It is added to `.gitignore` — never committed.
-- The path is configured via `GMAIL_CREDENTIALS_PATH` environment variable
-  (default: `./credentials.json`). This makes it injectable in CI/CD without
-  hardcoding paths.
-- In the README, setup instructions document exactly how to obtain and place this file.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are injected through the environment.
+- The credentials are never committed or exposed to the frontend bundle.
+- Local Google Cloud configuration registers
+  `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI.
+- The dev profile uses placeholders and a mock user by default. Setting
+  `APP_DEV_AUTH=false` with real credentials exercises the real OAuth path while
+  retaining the in-memory H2 database.
 
 ### Token storage: Database (encrypted column), not filesystem
 
@@ -123,8 +125,8 @@ requiring at minimum 4 seconds of spread across API calls.
 
 **Negative:**
 
-- Initial setup requires manual placement of `credentials.json` and a one-time
-  browser consent step — this must be clearly documented.
+- Initial setup requires a Google Web application OAuth client and a one-time browser
+  consent step — this must be clearly documented.
 - Encryption key management is the operator's responsibility. Lost key = lost token
   (user must re-authorize). Document this explicitly in the runbook.
 - Batch API adds implementation complexity vs. sequential calls. Justified by

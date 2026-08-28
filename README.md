@@ -43,10 +43,10 @@ The result is a repository where **Spring Boot architecture, OAuth2, DevSecOps, 
 | Layer        | Technology                                                                                   |
 | ------------ | -------------------------------------------------------------------------------------------- |
 | **Backend**  | Java 21 · Spring Boot 3.3 · Hexagonal Architecture · Spring Security · Spring Retry · Flyway |
-| **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Motion · GSAP                      |
+| **Frontend** | React 19 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Motion · GSAP                      |
 | **State**    | TanStack Query v5 (server) · Zustand v4 (UI)                                                 |
 | **Database** | H2 (dev/test) · PostgreSQL 16 (prod)                                                         |
-| **Auth**     | Google OAuth2 installed-app flow · AES-256-GCM encrypted refresh token                       |
+| **Auth**     | Google OAuth2 web-server flow · AES-256-GCM encrypted refresh token                          |
 
 ---
 
@@ -71,13 +71,15 @@ Full C4 diagrams live in [`docs/architecture/`](docs/architecture/):
 
 Every significant architectural decision is recorded as an ADR in [`docs/adr/`](docs/adr/).
 
-| ADR                                                      | Decision                                   |
-| -------------------------------------------------------- | ------------------------------------------ |
-| [ADR-001](docs/adr/ADR-001-tech-stack.md)                | Spring Boot + React                        |
-| [ADR-002](docs/adr/ADR-002-architecture-pattern.md)      | Hexagonal Architecture                     |
-| [ADR-003](docs/adr/ADR-003-gmail-integration.md)         | OAuth2 flow, token storage, retry strategy |
-| [ADR-004](docs/adr/ADR-004-database.md)                  | H2 (dev) + PostgreSQL (prod) + Flyway      |
-| [ADR-005](docs/adr/ADR-005-frontend-state-management.md) | TanStack Query + Zustand                   |
+| ADR                                                                 | Decision                                                   |
+| ------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [ADR-001](docs/adr/ADR-001-tech-stack.md)                           | Spring Boot + React                                        |
+| [ADR-002](docs/adr/ADR-002-architecture-pattern.md)                 | Hexagonal Architecture                                     |
+| [ADR-003](docs/adr/ADR-003-gmail-integration.md)                    | OAuth2 flow, token storage, retry strategy                 |
+| [ADR-004](docs/adr/ADR-004-database.md)                             | H2 (dev) + PostgreSQL (prod) + Flyway                      |
+| [ADR-005](docs/adr/ADR-005-frontend-state-management.md)            | TanStack Query + Zustand                                   |
+| [ADR-006](docs/adr/ADR-006-architecture-documentation-toolchain.md) | LikeC4, Mermaid, and Excalidraw architecture documentation |
+| [ADR-007](docs/adr/ADR-007-react-19-and-likec4-alignment.md)        | React 19 and current LikeC4 runtime alignment              |
 
 ---
 
@@ -115,7 +117,7 @@ Spring Security sets `Content-Security-Policy`, `Strict-Transport-Security`, `X-
 | ---------- | ------- | ---------------------------------------------------- |
 | Java       | 21+     | Backend                                              |
 | Maven      | 3.9+    | Backend build                                        |
-| Node.js    | 20+     | Frontend + root tooling                              |
+| Node.js    | 22.22+  | Frontend + LikeC4 architecture tooling               |
 | PostgreSQL | 16+     | Production database                                  |
 | Docker     | any     | Structurizr Lite diagrams, ZAP scans                 |
 | Gitleaks   | any     | Pre-commit secret scanning — `brew install gitleaks` |
@@ -127,6 +129,22 @@ pip install aider-chat serena
 npm install -g typescript-language-server
 brew install jdtls d2
 ```
+
+### Architecture tooling
+
+- `docs/architecture/inboxguard.c4` is the canonical C4 structural model.
+- `docs/architecture/system.md` keeps Mermaid diagrams visible in GitHub reviews.
+- `docs/workshops/*.excalidraw` holds exploratory, human-first workshop sketches.
+- `docs/architecture/workspace.dsl` and `system.d2` remain optional export formats.
+
+```bash
+cd frontend
+npm run architecture:validate          # validate LikeC4 syntax, semantics, and layout
+npm run architecture:serve             # browse the interactive model locally
+npm run architecture:generate:mermaid  # generate Mermaid projections when needed
+```
+
+Every change set must create or update a post under `frontend/src/content/blog/`.
 
 ---
 
@@ -141,19 +159,32 @@ npm install                   # root: Husky, Danger JS, repomix
 cd frontend && npm install    # React, Tailwind, Motion, GSAP, ESLint
 ```
 
-### 2 — Google credentials
+### 2 — Google OAuth credentials
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com)
-2. Enable the **Gmail API**
-3. Create an **OAuth 2.0 Client ID** (Desktop application)
-4. Download `credentials.json` → place in project root (gitignored)
+2. Enable the **Gmail API** and configure the OAuth consent screen
+3. Create an **OAuth 2.0 Client ID** with application type **Web application**
+4. Add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI
+
+An existing **Desktop** OAuth client is not compatible with this server-side flow.
+Create a separate Web application client; do not commit either its client ID or secret.
+
+InboxGuard uses Spring Security's server-side authorization-code flow. It reads the
+client ID and secret from the environment; it does not load a downloaded
+`credentials.json` file.
 
 ### 3 — Environment
 
 ```bash
-export GMAIL_CREDENTIALS_PATH=./credentials.json
-export GMAIL_TOKEN_ENCRYPTION_KEY=<32-byte-random-key>   # openssl rand -base64 32
+export GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+export GOOGLE_CLIENT_SECRET=your-google-client-secret
+export GMAIL_TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+export APP_DEV_AUTH=false
 ```
+
+`APP_DEV_AUTH=false` enables the real Google sign-in path. Omit that variable when
+you want the dev profile's mock user instead. When real-auth mode is missing Google
+credentials, the landing page shows the guided setup flow and keeps sign-in disabled.
 
 ### 4 — Run (dev profile — H2 in-memory, no Postgres needed)
 
@@ -212,7 +243,8 @@ java -jar backend/target/*.jar \
   --DATABASE_URL=jdbc:postgresql://... \
   --DATABASE_USERNAME=... \
   --DATABASE_PASSWORD=... \
-  --GMAIL_CREDENTIALS_PATH=/secrets/credentials.json \
+  --GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com \
+  --GOOGLE_CLIENT_SECRET=your-google-client-secret \
   --GMAIL_TOKEN_ENCRYPTION_KEY=...
 ```
 

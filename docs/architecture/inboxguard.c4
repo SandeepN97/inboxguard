@@ -1,0 +1,156 @@
+specification {
+  element person {
+    notation 'C4 Person'
+    style {
+      shape person
+      color gray
+    }
+  }
+
+  element softwareSystem {
+    notation 'C4 Software System'
+    style {
+      color primary
+    }
+  }
+
+  element container {
+    notation 'C4 Container'
+    style {
+      color indigo
+    }
+  }
+
+  element component {
+    notation 'C4 Component'
+    style {
+      shape component
+      color secondary
+    }
+  }
+
+  element database {
+    notation 'C4 Data Store'
+    style {
+      shape cylinder
+      color green
+    }
+  }
+
+  element externalSystem {
+    notation 'External Software System'
+    style {
+      color muted
+    }
+  }
+}
+
+model {
+  admin = person 'Admin User' {
+    description 'Single authorized Gmail account owner'
+  }
+
+  inboxguard = softwareSystem 'InboxGuard' {
+    description 'Archives Gmail messages using user-controlled sender rules'
+
+    frontend = container 'React SPA' {
+      description 'Manage rules, trigger cleanup runs, and inspect history'
+      technology 'React 19 · TypeScript · Vite · Tailwind CSS'
+      style {
+        shape browser
+      }
+    }
+
+    backend = container 'Spring Boot API' {
+      description 'Business logic, security, persistence, and Gmail integration'
+      technology 'Java 21 · Spring Boot 3.3 · Hexagonal Architecture'
+
+      web = component 'Web Layer' {
+        description 'REST controllers and request/response DTOs'
+        technology 'Spring MVC'
+      }
+
+      inboundPorts = component 'Inbound Ports' {
+        description 'ManageSenderRulesUseCase and RunCleanupUseCase'
+        technology 'Java interfaces'
+      }
+
+      services = component 'Application Services' {
+        description 'SenderRuleService and CleanupRunService'
+        technology 'Java 21'
+      }
+
+      outboundPorts = component 'Outbound Ports' {
+        description 'Repository, Gmail, and token interfaces'
+        technology 'Java interfaces'
+      }
+
+      gmailAdapter = component 'Gmail Adapter' {
+        description 'Queries message IDs and archives messages in batches'
+        technology 'Google Gmail API client'
+      }
+
+      persistenceAdapter = component 'Persistence Adapter' {
+        description 'Maps domain records to JPA entities and repositories'
+        technology 'Spring Data JPA · Flyway'
+      }
+
+      security = component 'Security Configuration' {
+        description 'OAuth2 login, session security, CSRF, and secure headers'
+        technology 'Spring Security'
+      }
+    }
+  }
+
+  gmail = externalSystem 'Gmail API' {
+    description 'Google message search and batch label modification over OAuth2'
+  }
+
+  postgres = database 'PostgreSQL 16' {
+    description 'Sender rules, cleanup audit history, and encrypted OAuth2 token'
+    technology 'PostgreSQL · Flyway · HikariCP'
+  }
+
+  admin -> inboxguard.frontend 'Uses' 'HTTPS'
+  inboxguard.frontend -> inboxguard.backend 'Calls REST API' 'HTTPS · JSON · CSRF token'
+  inboxguard.backend -> gmail 'Searches and archives messages' 'HTTPS · OAuth2'
+  inboxguard.backend -> postgres 'Reads and writes' 'JDBC'
+
+  inboxguard.backend.web -> inboxguard.backend.inboundPorts 'Calls use cases'
+  inboxguard.backend.services -> inboxguard.backend.inboundPorts 'Implements'
+  inboxguard.backend.services -> inboxguard.backend.outboundPorts 'Depends on'
+  inboxguard.backend.gmailAdapter -> inboxguard.backend.outboundPorts 'Implements GmailPort'
+  inboxguard.backend.persistenceAdapter -> inboxguard.backend.outboundPorts 'Implements repositories'
+  inboxguard.backend.gmailAdapter -> gmail 'Calls Gmail API' 'HTTPS · OAuth2'
+  inboxguard.backend.persistenceAdapter -> postgres 'Persists state' 'JDBC'
+  inboxguard.backend.security -> inboxguard.backend.web 'Protects requests'
+}
+
+views {
+  view systemContext {
+    title 'C4 System Context — InboxGuard'
+    description 'One user, one system, and its external dependencies'
+
+    include *
+
+    autoLayout LeftRight
+  }
+
+  view containers of inboxguard {
+    title 'C4 Container View — InboxGuard'
+    description 'The deployable frontend and backend with external dependencies'
+
+    include *, admin, gmail, postgres
+
+    autoLayout LeftRight
+  }
+
+  view backendComponents of inboxguard.backend {
+    title 'C4 Component View — Spring Boot API'
+    description 'Hexagonal layers and their allowed dependency direction'
+
+    include *, gmail, postgres
+
+    autoLayout TopBottom
+  }
+}

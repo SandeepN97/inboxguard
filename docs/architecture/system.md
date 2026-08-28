@@ -1,8 +1,14 @@
 # InboxGuard — Architecture Diagrams
 
-Diagrams are rendered natively in GitHub markdown and Notion via Mermaid.js.
-For complex multi-service diagrams see `system.d2` (D2 language, auto-layout).
-For formal C4 model docs see `workspace.dsl` (Structurizr Lite).
+The C4 vocabulary is shared across every structural view. The source hierarchy is:
+
+1. `inboxguard.c4` — canonical machine-readable structure and interactive LikeC4 views.
+2. This file — GitHub-native Mermaid projections and runtime behavior diagrams.
+3. `workspace.dsl` — Structurizr compatibility for formal C4 exports.
+4. `system.d2` — optional polished rendering.
+
+Exploratory drawings live in `docs/workshops/` as Excalidraw source. Accepted decisions
+must be promoted into LikeC4, Mermaid, and an ADR as applicable.
 
 ---
 
@@ -38,7 +44,7 @@ C4Container
 
   Person(user, "Admin User")
 
-  Container(frontend, "React Frontend", "React 18, TypeScript, Vite", "SPA served by Express + Helmet.js or Nginx")
+  Container(frontend, "React Frontend", "React 19, TypeScript, Vite", "SPA served by Express + Helmet.js or Nginx")
   Container(backend, "Spring Boot API", "Java 21, Spring Boot 3.3", "Hexagonal architecture; virtual threads")
   ContainerDb(db, "PostgreSQL 16", "RDBMS", "sender_rules · cleanup_runs · oauth_tokens")
   System_Ext(gmail, "Gmail API")
@@ -92,6 +98,37 @@ graph TD
 
 ---
 
+## OAuth Setup Gate — Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    actor U as Admin User
+    participant F as React Frontend
+    participant B as Spring Boot API
+    participant C as Google Cloud Console
+    participant G as Google OAuth2
+
+    F->>B: GET /api/auth/status
+    alt OAuth client is missing or still a placeholder
+        B-->>F: {googleConfigured: false}
+        F-->>U: Show guided setup flow and disable Google login
+        U->>C: Enable Gmail API, add test user, create Web client
+        U->>B: Restart with server-only OAuth environment
+        U->>F: Check configuration again
+        F->>B: GET /api/auth/status
+        B-->>F: {googleConfigured: true}
+    end
+    U->>F: Continue with Google
+    F->>B: GET /api/auth/google
+    B-->>G: Redirect only when configuration is ready
+```
+
+The status response exposes booleans only—never the OAuth client secret. Direct calls
+to `/api/auth/google` return `503 Service Unavailable` while placeholders are active,
+so a local configuration problem cannot escape to Google's `invalid_client` page.
+
+---
+
 ## Cleanup Run — Sequence Diagram
 
 ```mermaid
@@ -106,12 +143,12 @@ sequenceDiagram
     F->>B: POST /api/runs  {mode: "LIVE"}
     B->>DB: INSERT cleanup_runs (RUNNING)
     B-->>F: 202 Accepted {runId}
-    F->>B: GET /api/runs/{runId}  (poll every 2s)
+    F->>B: GET /api/runs/{runId}  (poll every 3s)
 
     loop for each active SenderRule
         B->>G: messages.list (q: from:sender)
         G-->>B: message IDs []
-        B->>G: messages.batchModify (archive + mark read)
+        B->>G: messages.batchModify (remove INBOX label)
         G-->>B: 200 OK
         B->>DB: INSERT cleanup_run_results
     end

@@ -1,0 +1,47 @@
+export const frontmatter = {
+  title: 'From Excalidraw Sketch to Architecture Decision',
+  date: '2026-08-24',
+  tags: ['architecture', 'excalidraw', 'documentation', 'workflow'],
+  excerpt:
+    'InboxGuard now has a human-first sketch layer—with a strict promotion path into ADRs, LikeC4, Mermaid, and the engineering blog.',
+}
+
+Architecture discussions rarely begin as clean models. They begin with half-formed boxes, arrows, questions, and alternatives. Excalidraw is now InboxGuard's place for that work.
+
+## Why add a sketch layer?
+
+LikeC4 is intentionally precise. Mermaid is intentionally textual. Both are excellent after we know what we mean, but neither is ideal for a live workshop where the team is still discovering the boundaries.
+
+Excalidraw adds a low-friction canvas for:
+
+- exploring competing service boundaries,
+- annotating a security or data-flow review,
+- explaining a design to a non-specialist,
+- sketching a UI or interaction before implementation, and
+- preserving the questions that led to a decision.
+
+## Why it is not canonical
+
+A drawing can look convincing while remaining ambiguous. It does not enforce stable identifiers, reusable relationships, dependency direction, or consistency across views. That makes it valuable input, but a poor final authority.
+
+InboxGuard uses this promotion path:
+
+```text
+Excalidraw workshop sketch
+  → accepted decision and ADR
+  → LikeC4 structural model and/or Mermaid behavior diagram
+  → code, documentation, and blog post
+```
+
+The first committed scene, `docs/workshops/architecture-promotion-flow.excalidraw`, documents that workflow itself. It is plain JSON, editable through Excalidraw.com or the VS Code extension, and diffable enough to preserve the source.
+
+## Repository rules
+
+- Keep editable `.excalidraw` source, not only screenshots.
+- Put exploratory scenes under `docs/workshops/`.
+- Never use a scene as the only record of an accepted decision.
+- Promote structural changes into `docs/architecture/inboxguard.c4`.
+- Promote runtime behavior into Mermaid under `docs/architecture/system.md`.
+- Record the rationale in an ADR and the implementation story in the blog.
+
+This gives human conversation a first-class home without weakening the machine-readable architecture model.

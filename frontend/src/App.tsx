@@ -1,10 +1,16 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, useSearchParams } from 'react-router-dom'
 import { Shield } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Landing } from '@/pages/Landing'
 import { Dashboard } from '@/pages/Dashboard'
-import { BlogList } from '@/pages/BlogList'
-import { BlogPost } from '@/pages/BlogPost'
+
+const BlogList = lazy(() =>
+  import('@/pages/BlogList').then(({ BlogList }) => ({ default: BlogList }))
+)
+const BlogPost = lazy(() =>
+  import('@/pages/BlogPost').then(({ BlogPost }) => ({ default: BlogPost }))
+)
 
 function LoadingScreen() {
   return (
@@ -27,10 +33,12 @@ function AuthGate() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/blog" element={<BlogList />} />
-      <Route path="/blog/:slug" element={<BlogPost />} />
-      <Route path="*" element={<AuthGate />} />
-    </Routes>
+    <Suspense fallback={<LoadingScreen />}>
+      <Routes>
+        <Route path="/blog" element={<BlogList />} />
+        <Route path="/blog/:slug" element={<BlogPost />} />
+        <Route path="*" element={<AuthGate />} />
+      </Routes>
+    </Suspense>
   )
 }

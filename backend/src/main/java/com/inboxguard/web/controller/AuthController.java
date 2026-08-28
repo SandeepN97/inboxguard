@@ -1,6 +1,7 @@
 package com.inboxguard.web.controller;
 
 import com.inboxguard.web.dto.AuthUserResponse;
+import com.inboxguard.web.dto.AuthStatusResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,17 @@ public class AuthController {
 
     @Value("${app.dev-auth:false}")
     private boolean devAuth;
+
+    @Value("${spring.security.oauth2.client.registration.google.client-id:}")
+    private String googleClientId;
+
+    @Value("${spring.security.oauth2.client.registration.google.client-secret:}")
+    private String googleClientSecret;
+
+    @GetMapping("/status")
+    public ResponseEntity<AuthStatusResponse> status() {
+        return ResponseEntity.ok(new AuthStatusResponse(googleConfigured(), devAuth));
+    }
 
     @GetMapping("/me")
     public ResponseEntity<AuthUserResponse> me() {
@@ -49,6 +61,21 @@ public class AuthController {
 
     @GetMapping("/google")
     public void googleLogin(HttpServletResponse response) throws IOException {
+        if (!googleConfigured()) {
+            response.sendError(
+                HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                "Google OAuth is not configured"
+            );
+            return;
+        }
         response.sendRedirect("/oauth2/authorization/google");
+    }
+
+    private boolean googleConfigured() {
+        return hasRealValue(googleClientId) && hasRealValue(googleClientSecret);
+    }
+
+    private boolean hasRealValue(String value) {
+        return value != null && !value.isBlank() && !"dev-placeholder".equals(value);
     }
 }

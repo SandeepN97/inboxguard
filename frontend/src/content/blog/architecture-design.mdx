@@ -1,230 +1,174 @@
 export const frontmatter = {
-  title: "InboxGuard Architecture: From Browser to Gmail",
-  date: "2026-06-14",
-  tags: ["architecture", "mermaid", "c4", "hexagonal", "devsecops"],
+  title: 'InboxGuard Architecture: From Browser to Gmail',
+  date: '2026-06-14',
+  tags: ['architecture', 'likec4', 'mermaid', 'c4', 'hexagonal'],
   excerpt:
-    "Four diagrams tracing the full stack: system context, container layout, hexagonal backend layers, and the cleanup run sequence — all as living Mermaid diagrams that update with the code.",
+    'A C4 walkthrough of the full stack using an interactive LikeC4 model and GitHub-native Mermaid runtime flows.',
 }
 
-import { Mermaid } from "@/components/blog/Mermaid"
+import { LikeC4Diagram } from '@/components/blog/LikeC4Diagram'
+import { Mermaid } from '@/components/blog/Mermaid'
 
-Good architecture docs answer four questions at increasing zoom levels:
+Good architecture docs answer different questions at different zoom levels. InboxGuard uses three complementary ideas rather than asking one diagram tool to do everything:
 
-1. **Who uses the system and what external things does it touch?** (System Context)
-2. **What deployable pieces make it up?** (Container)
-3. **How are the backend layers organized inside one container?** (Component / Hexagonal)
-4. **What happens at runtime for the main use case?** (Sequence)
+- **C4 is the vocabulary** — system context, container, and component views.
+- **LikeC4 is the canonical machine-readable model** — one model powers interactive structural views.
+- **Mermaid is the review-friendly diagram format** — sequences and flows render directly in GitHub Markdown.
 
-These are Mermaid diagrams — they live next to the code in `docs/architecture/system.md` and render natively on GitHub. The same source is embedded here.
+The LikeC4 model lives at `docs/architecture/inboxguard.c4`. The Mermaid documentation lives beside it in `docs/architecture/system.md`.
 
 ---
 
 ## 1 — System Context
 
-The highest zoom level. Ignore implementation; just show who talks to what.
+At the highest zoom level, implementation details disappear. We only care about the user, InboxGuard, and the external systems it touches.
 
-<Mermaid
-  caption="C4 System Context — one user, one system, two external dependencies"
-  chart={`
-C4Context
-  title System Context — InboxGuard
-
-  Person(user, "Admin User", "Single authorized Gmail account owner")
-
-  System_Boundary(ig, "InboxGuard") {
-    System(frontend, "React SPA", "Dashboard: manage rules, trigger cleanup, view history")
-    System(backend, "Spring Boot API", "Business logic, Gmail integration, rule evaluation")
-  }
-
-  System_Ext(gmail, "Gmail API", "Message search + modify via OAuth2")
-  System_Ext(postgres, "PostgreSQL", "sender_rules, cleanup_runs, oauth_tokens")
-
-  Rel(user, frontend, "Uses", "HTTPS")
-  Rel(frontend, backend, "REST API", "HTTPS / JSON")
-  Rel(backend, gmail, "Search + archive messages", "HTTPS / OAuth2")
-  Rel(backend, postgres, "Read / write", "JDBC")
-`}
+<LikeC4Diagram
+  viewId="systemContext"
+  caption="C4 system context generated from the canonical LikeC4 model."
 />
 
-Key decisions visible at this level:
-- **Single user** — no multi-tenancy, no auth hierarchy, no team model
-- **Gmail is external** — the system never stores email content, only message IDs and metadata
-- **PostgreSQL is external** — rules and run history survive restarts
+The important constraints are visible immediately:
+
+- **Single user** — no multi-tenancy, team model, or role hierarchy.
+- **Gmail stays external** — InboxGuard never stores email bodies or MIME content.
+- **PostgreSQL is the audit trail** — rules, cleanup results, and the encrypted refresh token survive restarts.
 
 ---
 
-## 2 — Container Diagram
+## 2 — Container View
 
-One level in. Shows the deployable units and the protocols between them.
+The container view expands InboxGuard into its two deployable applications.
 
-<Mermaid
-  caption="C4 Container — React SPA + Spring Boot API + PostgreSQL + Gmail API"
-  chart={`
-C4Container
-  title Container Diagram — InboxGuard
-
-  Person(user, "Admin User")
-
-  Container(spa, "React SPA", "React 18 · TypeScript · Vite", "Served by Express + Helmet.js in prod; Vite dev server locally")
-  Container(api, "Spring Boot API", "Java 21 · Spring Boot 3.3", "Hexagonal architecture · virtual threads · Spring Security")
-  ContainerDb(db, "PostgreSQL 16", "Relational DB", "sender_rules · cleanup_runs · cleanup_run_results · oauth_tokens")
-  System_Ext(gmail, "Gmail API", "Google")
-
-  Rel(user, spa, "HTTPS")
-  Rel(spa, api, "REST /api/**", "HTTPS · XSRF-TOKEN cookie")
-  Rel(api, db, "JDBC / Flyway", "TCP 5432")
-  Rel(api, gmail, "OAuth2 Bearer", "HTTPS 443")
-`}
+<LikeC4Diagram
+  viewId="containers"
+  caption="C4 container view: React SPA, Spring Boot API, PostgreSQL, and Gmail."
 />
 
-Security decisions visible here:
-- **XSRF-TOKEN cookie** — Spring Security's `CookieCsrfTokenRepository`; Axios echoes it as `X-XSRF-TOKEN` header on every mutating request
-- **No email content stored** — `oauth_tokens` stores only the AES-256-GCM encrypted refresh token
-- **Flyway** — schema migrations are versioned and auditable, never auto-DDL in prod
+The React application calls the Spring Boot API over HTTPS and JSON. Mutating requests echo Spring Security's `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. The backend is the only container that talks to Gmail or PostgreSQL.
+
+Security decisions at this level:
+
+- OAuth2 grants Gmail access without exposing the user's Google password.
+- The refresh token is encrypted with AES-256-GCM before persistence.
+- Flyway owns the database schema; production never relies on automatic DDL.
+- Session cookies are HTTP-only and use `SameSite=Lax`.
 
 ---
 
-## 3 — Hexagonal Backend Architecture
+## 3 — Backend Components
 
-Inside the Spring Boot container. The dependency rule: everything points inward toward the domain.
+Inside the Spring Boot container, the code follows Ports and Adapters. Dependencies point inward toward application interfaces and the domain.
 
-<Mermaid
-  caption="Hexagonal (Ports & Adapters) — dependency direction enforced by ArchUnit at test time"
-  chart={`
-flowchart TB
-  subgraph WEB["web/ — REST layer"]
-    direction LR
-    CTRL["controllers/\nSenderRuleController\nCleanupRunController\nAuthController"]
-    DTO["dto/\nRequest & Response records"]
-  end
-
-  subgraph APP["application/ — use cases"]
-    direction TB
-    IN["port/in/\nManageSenderRulesUseCase\nRunCleanupUseCase"]
-    SVC["service/\nSenderRuleService\nCleanupRunService"]
-    OUT["port/out/\nSenderRuleRepository\nCleanupRunRepository\nGmailPort · TokenRepository"]
-  end
-
-  subgraph DOMAIN["domain/ — pure Java, no framework imports"]
-    MODEL["model/\nSenderRule · CleanupRun\nCleanupRunResult\nCleanupMode · CleanupStatus"]
-  end
-
-  subgraph INFRA["infrastructure/ — adapters"]
-    direction LR
-    GMAIL["gmail/\nGmailAdapter\nGmailClientFactory\nTokenEncryptionService"]
-    PERSIST["persistence/\nJPA entities\nSpring Data repos\nPersistence adapters"]
-    CFG["config/\nSecurityConfig\nGmailConfig"]
-  end
-
-  CTRL -->|"calls via interface"| IN
-  SVC -->|"implements"| IN
-  SVC -->|"depends on"| OUT
-  SVC -->|"uses"| MODEL
-  GMAIL -->|"implements"| OUT
-  PERSIST -->|"implements"| OUT
-  DTO -.->|"maps to/from"| MODEL
-
-  style DOMAIN fill:#e8f5e9,stroke:#388e3c,color:#1b5e20
-  style APP fill:#e3f2fd,stroke:#1565c0,color:#0d3c7a
-  style WEB fill:#fff8e1,stroke:#f9a825,color:#5c3f00
-  style INFRA fill:#fce4ec,stroke:#c62828,color:#7f0000
-`}
+<LikeC4Diagram
+  viewId="backendComponents"
+  caption="C4 component view of the hexagonal Spring Boot backend."
 />
 
-The key invariants ArchUnit enforces:
-- `..domain..` → imports nothing from `..infrastructure..`, `..web..`, Spring, JPA, or Google
-- `..application..` → imports nothing from `..infrastructure..` or `..web..`
-- `com.google.api.services.gmail.*` → only appears in `..infrastructure.gmail..`
-- `jakarta.persistence.*` → never appears in `..domain..`
+The package dependency rule is:
 
-These run as tests in CI. A violation breaks the build.
+```text
+web/ → application/port/in/
+infrastructure/ → application/port/out/
+application/ → domain/
+domain/ → nothing
+```
+
+ArchUnit enforces those rules in CI. Gmail SDK types may only appear in `infrastructure/gmail`, and JPA types may never enter the domain.
 
 ---
 
 ## 4 — Cleanup Run Sequence
 
-The main use case at runtime. `POST /api/runs` returns immediately (202); the Gmail I/O runs on a virtual thread.
+Structure is not behavior. Mermaid is a better fit for showing the time-ordered cleanup flow, and it remains readable directly in a pull request.
 
 <Mermaid
-  caption="Sequence — async cleanup run using Project Loom virtual threads"
+  caption="Mermaid sequence — asynchronous cleanup on a Java 21 virtual thread"
   chart={`
 sequenceDiagram
   actor U as Admin
   participant SPA as React SPA
-  participant API as Spring Boot
+  participant API as Spring Boot API
   participant VT as Virtual Thread
   participant DB as PostgreSQL
   participant G as Gmail API
 
-  U->>SPA: Click "Run Cleanup" (LIVE)
-  SPA->>API: POST /api/runs {mode: LIVE}
-  API->>DB: INSERT cleanup_runs status=RUNNING
-  API->>VT: Thread.ofVirtual().start()
-  API-->>SPA: 202 Accepted {id, status: RUNNING}
+U->>SPA: Click Run Cleanup (LIVE)
+SPA->>API: POST /api/runs {mode: LIVE}
+API->>DB: INSERT cleanup_runs (RUNNING)
+API->>VT: Thread.ofVirtual().start()
+API-->>SPA: 202 Accepted {id, status: RUNNING}
 
-  loop poll every 3 s while RUNNING
-    SPA->>API: GET /api/runs/{id}
-    API-->>SPA: {status: RUNNING, emailsProcessed: 0}
-  end
+loop poll every 3 seconds while RUNNING
+SPA->>API: GET /api/runs/{id}
+API-->>SPA: Current run status
+end
 
-  loop for each active SenderRule
-    VT->>G: messages.list q=from:sender
-    G-->>VT: message IDs
-    VT->>G: messages.batchModify remove INBOX label
-    G-->>VT: 200 OK
-    VT->>DB: INSERT cleanup_run_results
-  end
+loop for each active SenderRule
+VT->>G: messages.list q=from:sender
+G-->>VT: Message IDs
+VT->>G: messages.batchModify remove INBOX
+G-->>VT: 200 OK
+VT->>DB: INSERT cleanup_run_results
+end
 
-  VT->>DB: UPDATE cleanup_runs status=COMPLETED
-  SPA->>API: GET /api/runs/{id}
-  API-->>SPA: {status: COMPLETED, emailsProcessed: 142, emailsDeleted: 142}
-  SPA-->>U: Show results
+VT->>DB: UPDATE cleanup_runs (COMPLETED)
+SPA->>API: GET /api/runs/{id}
+API-->>SPA: {status: COMPLETED, emailsProcessed: 142}
+SPA-->>U: Show results
 `}
 />
 
-Why virtual threads here?
+`POST /api/runs` returns `202 Accepted` immediately. The Gmail work runs on a Java 21 virtual thread, preserving straightforward blocking code without tying up a carrier thread during network waits.
 
-The Gmail API calls are blocking I/O — each `messages.list` + `messages.batchModify` pair waits for an HTTP round trip. With Project Loom, Spring Boot parks the virtual thread during the wait and reuses the carrier thread for other work. No reactive programming, no callback hell, no `CompletableFuture` chains — just blocking code that scales.
+The Gmail adapter retries `UncheckedIOException` three times with exponential backoff and jitter. `batchModify` processes at most 1,000 message IDs at a time and archives them by removing the `INBOX` label.
 
 ---
 
-## 5 — OAuth2 + Token Storage Flow
+## 5 — OAuth2 and Token Storage
 
-How the Gmail refresh token gets stored securely on first login.
+The refresh token is the only long-lived credential InboxGuard stores.
 
 <Mermaid
-  caption="OAuth2 flow — refresh token encrypted with AES-256-GCM before DB storage"
+  caption="Mermaid sequence — OAuth2 refresh token encrypted before storage"
   chart={`
 sequenceDiagram
   actor U as Admin
   participant SPA as React SPA
-  participant API as Spring Boot
+  participant API as Spring Boot API
   participant G as Google OAuth2
   participant ENC as TokenEncryptionService
   participant DB as PostgreSQL
 
-  U->>SPA: Click "Continue with Google"
-  SPA->>API: GET /api/auth/google
-  API-->>SPA: 302 → /oauth2/authorization/google
-  SPA->>G: Authorization request (scope: gmail.modify)
-  G-->>U: Consent screen
-  U->>G: Approve
-  G-->>API: Authorization code + refresh token
-  API->>ENC: encrypt(refreshToken, AES-256-GCM key)
-  ENC-->>API: base64(nonce ‖ ciphertext ‖ tag)
-  API->>DB: INSERT oauth_tokens (encrypted_token)
-  API-->>SPA: Session cookie set, redirect to /?signing_in=1
-  SPA->>API: GET /api/auth/me
-  API-->>SPA: {email, name, picture}
+U->>SPA: Continue with Google
+SPA->>API: GET /api/auth/google
+API-->>SPA: 302 to Google authorization
+SPA->>G: Request gmail.modify scope
+G-->>U: Consent screen
+U->>G: Approve
+G-->>API: Authorization code and refresh token
+API->>ENC: AES-256-GCM encrypt(refreshToken)
+ENC-->>API: base64(nonce + ciphertext + tag)
+API->>DB: Replace encrypted oauth_tokens row
+API-->>SPA: Session cookie and redirect
+SPA->>API: GET /api/auth/me
+API-->>SPA: {email, name, picture}
 `}
 />
 
-The AES-256-GCM key (`GMAIL_TOKEN_ENCRYPTION_KEY`) is a 32-byte secret injected at runtime via environment variable. It is never stored in source, never in the database, never logged. If it's absent, the application refuses to start.
+Every encryption uses a fresh 12-byte nonce and a 128-bit authentication tag. If the stored value is modified, GCM authentication fails instead of returning corrupted plaintext. If the 32-byte encryption key is invalid, the application refuses to start.
 
 ---
 
-## Living diagrams
+## Living Architecture
 
-These diagrams are committed in `docs/architecture/system.md` using the same Mermaid source. GitHub renders them natively on every PR — reviewers see the updated architecture diagram alongside the code diff, not a stale screenshot in a wiki.
+The formats have deliberately separate responsibilities:
 
-That's the point of diagrams-as-code: the diagram and the code drift together, or they don't drift at all.
+| Artifact        | Responsibility                                   |
+| --------------- | ------------------------------------------------ |
+| `inboxguard.c4` | Canonical structural model and interactive views |
+| `system.md`     | GitHub-native Mermaid diagrams for reviewers     |
+| `workspace.dsl` | Structurizr compatibility for formal C4 exports  |
+| `system.d2`     | Optional polished text-based rendering           |
+
+The LikeC4 model is validated in CI before the frontend build. Structural changes update the model; runtime behavior changes update the matching Mermaid sequence. C4 remains the common language across both.

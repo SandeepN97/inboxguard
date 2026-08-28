@@ -10,7 +10,7 @@ scanning, PR review, and documentation discipline.
 there. ADR-001 explains why this stack exists for a problem this size.
 
 > `inbox-guard-scaffold/` is a prior-session scaffold — superseded by the project root.
-> The canonical ADRs are `docs/adr/ADR-001` through `ADR-005`.
+> The canonical ADRs are `docs/adr/ADR-001` through `ADR-007`.
 
 ---
 
@@ -20,7 +20,7 @@ there. ADR-001 explains why this stack exists for a problem this size.
 Spring Security, Spring Retry, Flyway, H2 (dev) + PostgreSQL (prod). See ADR-001, ADR-002,
 ADR-003, ADR-004.
 
-**Frontend** — React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Motion (animations),
+**Frontend** — React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui, Motion (animations),
 GSAP (timeline-based animations), TanStack Query (server state), Zustand (UI state).
 See ADR-001, ADR-005.
 
@@ -37,8 +37,10 @@ Conventional Commits (commit-msg hook).
 X-Frame-Options, Referrer-Policy on all responses), Helmet.js (Express production
 server for the SPA, `frontend/server.cjs`).
 
-**Architecture docs** — Mermaid (primary, GitHub-native), D2 (complex diagrams),
-Structurizr Lite (formal C4 model, `docs/architecture/workspace.dsl`), adr-tools.
+**Architecture docs** — C4 vocabulary; LikeC4 (canonical machine-readable structural
+model + interactive views); Mermaid (GitHub-native behavior and review diagrams);
+Excalidraw (human workshop sketches); D2 and Structurizr Lite (optional compatibility
+and exports); adr-tools.
 
 ---
 
@@ -98,10 +100,14 @@ brew install jdtls                             # Serena Java LSP
 3. **DOCUMENT ARCHITECTURE** — if this adds/removes a service, endpoint, data flow,
    or dependency: update `docs/architecture/system.md` (Mermaid, GitHub-native) or
    `system.d2` (D2 for complex diagrams). Significant decisions get a new ADR.
-4. **SECURITY EXCEPTIONS** — if a finding can't be fixed now, log it in
+4. **BLOGPOST** — every change set must create or update a corresponding MDX post in
+   `frontend/src/content/blog/`. Cover what changed, why, and how it was verified.
+   Exploratory sketches go in `docs/workshops/`; accepted structure must also update
+   LikeC4, and accepted behavior must also update Mermaid.
+5. **SECURITY EXCEPTIONS** — if a finding can't be fixed now, log it in
    `docs/security/exceptions.md` (create if absent) with: finding, justification,
    owner, review date. Never silently ignore.
-5. **SUMMARIZE** — end every response: what changed, what was checked, what docs
+6. **SUMMARIZE** — end every response: what changed, what was checked, what docs
    were created/updated, anything flagged but unresolved.
 
 ---
@@ -127,4 +133,4 @@ Required CI checks to enable in GitHub → Settings → Branches → main:
 | `SEMGREP_APP_TOKEN`                                        | `.github/workflows/security.yml` — Semgrep SAST |
 | `DATABASE_URL` / `DATABASE_USERNAME` / `DATABASE_PASSWORD` | ZAP workflow, prod deployment                   |
 | `GMAIL_TOKEN_ENCRYPTION_KEY`                               | Runtime — never commit, 32-byte AES key         |
-| `GMAIL_CREDENTIALS_PATH`                                   | Runtime — path to downloaded credentials.json   |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                | Runtime — Google Web OAuth client credentials   |

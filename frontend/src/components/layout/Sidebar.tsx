@@ -1,16 +1,16 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
 import { LayoutDashboard, ListFilter, History, BookOpen, ChevronLeft, Shield } from 'lucide-react'
 import { useUiStore } from '@/store/uiStore'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-type NavItem = { label: string; icon: React.ElementType; href?: string }
+type NavItem = { label: string; icon: React.ElementType; href: string }
 
 const navItems: NavItem[] = [
-  { label: 'Dashboard', icon: LayoutDashboard },
-  { label: 'Rules', icon: ListFilter },
-  { label: 'History', icon: History },
+  { label: 'Dashboard', icon: LayoutDashboard, href: '/' },
+  { label: 'Rules', icon: ListFilter, href: '/#rules' },
+  { label: 'History', icon: History, href: '/#history' },
   { label: 'Blog', icon: BookOpen, href: '/blog' },
 ]
 
@@ -75,7 +75,8 @@ export function Sidebar() {
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { label, icon: Icon, href } = item
-  const isActive = label === 'Dashboard'
+  const { pathname, hash } = useLocation()
+  const isActive = href === '/blog' ? pathname.startsWith('/blog') : href === `${pathname}${hash}`
 
   const className = cn(
     'flex w-full items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors',
@@ -102,16 +103,11 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
     </AnimatePresence>
   )
 
-  const inner = href ? (
+  const inner = (
     <Link to={href} className={className}>
       <Icon className="h-4 w-4 shrink-0" />
       {labelEl}
     </Link>
-  ) : (
-    <button className={className}>
-      <Icon className="h-4 w-4 shrink-0" />
-      {labelEl}
-    </button>
   )
 
   if (!collapsed) return inner

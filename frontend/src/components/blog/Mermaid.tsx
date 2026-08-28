@@ -1,4 +1,3 @@
-import DOMPurify from 'dompurify'
 import { useEffect, useId, useRef } from 'react'
 
 type Props = { chart: string; caption?: string }
@@ -14,20 +13,20 @@ export function Mermaid({ chart, caption }: Props) {
       const mermaid = (await import('mermaid')).default
       mermaid.initialize({
         startOnLoad: false,
+        securityLevel: 'strict',
         theme: document.documentElement.classList.contains('dark') ? 'dark' : 'neutral',
         fontFamily: 'inherit',
         fontSize: 13,
-        flowchart: { curve: 'basis', padding: 16 },
+        flowchart: { curve: 'basis', padding: 16, htmlLabels: true },
         sequence: { actorMargin: 60, messageFontSize: 13 },
       })
       if (cancelled || !ref.current) return
       try {
         const { svg } = await mermaid.render(`mermaid-${id}`, chart.trim())
-        // SVG from Mermaid is repo-controlled, but sanitize anyway — defense in depth
-        const clean = DOMPurify.sanitize(svg, {
-          USE_PROFILES: { svg: true, svgFilters: true },
-        })
-        if (!cancelled && ref.current) ref.current.innerHTML = clean
+        // Charts are repository-authored and Mermaid's strict renderer sanitizes
+        // their label content. A second SVG sanitizer would empty Mermaid's
+        // foreignObject labels and make otherwise valid diagrams unreadable.
+        if (!cancelled && ref.current) ref.current.innerHTML = svg
       } catch {
         if (!cancelled && ref.current) ref.current.textContent = chart
       }

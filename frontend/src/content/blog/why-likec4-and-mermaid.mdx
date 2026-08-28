@@ -1,0 +1,87 @@
+export const frontmatter = {
+  title: 'Why InboxGuard Uses LikeC4 and Mermaid Together',
+  date: '2026-08-24',
+  tags: ['architecture', 'likec4', 'mermaid', 'c4', 'tooling'],
+  excerpt:
+    'C4 supplies the vocabulary, LikeC4 owns the structural model, and Mermaid keeps runtime behavior visible in every pull request.',
+}
+
+import { LikeC4Diagram } from '@/components/blog/LikeC4Diagram'
+
+Architecture tooling becomes counterproductive when every renderer turns into another source of truth. InboxGuard already had Mermaid, D2, and a Structurizr workspace. Adding an interactive hand-built React diagram would have created a fourth model to maintain.
+
+The better decision is to give each tool one job.
+
+## The split
+
+| Tool            | Job                                                                  |
+| --------------- | -------------------------------------------------------------------- |
+| **C4**          | Shared vocabulary for context, container, and component views        |
+| **LikeC4**      | Canonical machine-readable structural model and interactive browser  |
+| **Mermaid**     | GitHub-native sequences, state machines, flows, and review artifacts |
+| **Structurizr** | Compatibility with the formal C4 ecosystem                           |
+| **D2**          | Optional polished technical rendering                                |
+
+<LikeC4Diagram
+  viewId="containers"
+  caption="The interactive container view is generated from docs/architecture/inboxguard.c4."
+/>
+
+## Why not Mermaid alone?
+
+Mermaid is excellent in Markdown. A reviewer can understand a sequence diagram without installing anything, and GitHub renders it directly. But Mermaid diagrams are individual documents; they do not form one queryable model with reusable views and typed element identities.
+
+LikeC4 fills that gap. Its `.c4` source describes elements, nesting, relationships, and views once. The Vite plugin embeds the resulting diagram in the React blog with pan, zoom, relationship details, and model navigation.
+
+## Why not replace Mermaid?
+
+Interactive structure and time-ordered behavior are different problems. The cleanup run and OAuth2 exchange are easiest to review as Mermaid sequence diagrams. Keeping Mermaid also preserves useful architecture context when someone reads `docs/architecture/system.md` in a pull request or from a terminal.
+
+LikeC4 can export Mermaid, Graphviz, D2, and other formats, but generated output is a projection—not a new hand-edited authority.
+
+## Keeping the runtime aligned
+
+The first integration pinned LikeC4 `1.56.0` beside React 18. Browser verification then
+found two real development failures: the LikeC4 shadow-root stylesheet crashed during a
+Strict Mode remount, and its bundled context provider used React 19 behavior. A local
+error boundary stopped either failure from blanking the article, but it could not make
+the interactive diagrams healthy.
+
+InboxGuard now aligns React `19.2.0` with LikeC4 `1.59.2`, restores React Strict Mode,
+and retains the diagram-level error boundary as defense in depth. The upgrade also
+removes the transitive esbuild advisory previously tracked as `SEC-001`; `npm audit`
+reports zero vulnerabilities. ADR-007 records why the coordinated migration is smaller
+and safer than maintaining renderer patches.
+
+LikeC4 requires Node `22.22` or newer, so the frontend CI runtime and prerequisites move with it. The architecture model is validated before the application build:
+
+```bash
+cd frontend
+npm run architecture:validate
+npm run build
+```
+
+## Keeping a diagram failure inside the diagram
+
+Every LikeC4 embed has a local error boundary. If a future renderer regression escapes
+its own component, that one diagram degrades to a readable fallback instead of erasing
+the article, navigation, and every other diagram.
+
+## What changed in the repository
+
+- `docs/architecture/inboxguard.c4` is the canonical structural model.
+- `LikeC4VitePlugin` loads that model directly into Vite.
+- `LikeC4Diagram` embeds named views in MDX posts.
+- Each LikeC4 embed has its own failure boundary, so renderer errors cannot blank a
+  blog route.
+- `docs/architecture/system.md` keeps the matching Mermaid review views and sequences.
+- CI validates the LikeC4 model before building the frontend.
+- Vite 8 owns chunking automatically; the obsolete object-style `manualChunks`
+  override was removed so the same configuration works in development and production.
+- Mermaid and LikeC4 load their renderers on demand, keeping both diagram engines out
+  of the landing bundle until a diagram is mounted.
+- Blog routes are lazy-loaded, so architecture content does not delay the sign-in or
+  dashboard experience.
+- ADR-006 records the decision and the responsibilities of every format.
+
+The result is not “more diagram tools.” It is a controlled pipeline: one structural model, one review-native behavior format, and explicit compatibility outputs.

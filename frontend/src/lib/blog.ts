@@ -32,7 +32,10 @@ export function getPost(slug: string): Post | undefined {
 }
 
 export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', {
+  // Date-only strings are parsed as UTC by JavaScript, which displays the
+  // previous day in negative UTC offsets. Treat frontmatter dates as local
+  // calendar dates so the authored day is preserved in every time zone.
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
